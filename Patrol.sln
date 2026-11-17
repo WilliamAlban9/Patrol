@@ -1,0 +1,60 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.12.12405.243 stable
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{02EA681E-C7D8-13C7-8484-4AC65E1B71E8}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{C18635AA-A0DA-4CA3-8B35-36BD00944F53}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Patrol.Web", "src\Patrol.Web\Patrol.Web.csproj", "{623CC348-E3FE-4FF0-84BF-60A49E8DE5F8}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Patrol.Core", "src\Patrol.Core\Patrol.Core.csproj", "{F2290576-E291-4D8C-8A2B-57EE18370202}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Patrol.Data", "src\Patrol.Data\Patrol.Data.csproj", "{A145DD7A-D95C-492A-8AFF-52BF11781CAA}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Patrol.Scheduling", "src\Patrol.Scheduling\Patrol.Scheduling.csproj", "{35A8FE06-7E8C-49B9-89F5-A28FAD110B56}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Patrol.Simulator", "tools\Patrol.Simulator\Patrol.Simulator.csproj", "{2EA03AEA-1162-4D1D-AFE1-3C5CB4FB54EB}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{623CC348-E3FE-4FF0-84BF-60A49E8DE5F8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{623CC348-E3FE-4FF0-84BF-60A49E8DE5F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{623CC348-E3FE-4FF0-84BF-60A49E8DE5F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{623CC348-E3FE-4FF0-84BF-60A49E8DE5F8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F2290576-E291-4D8C-8A2B-57EE18370202}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F2290576-E291-4D8C-8A2B-57EE18370202}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F2290576-E291-4D8C-8A2B-57EE18370202}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F2290576-E291-4D8C-8A2B-57EE18370202}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A145DD7A-D95C-492A-8AFF-52BF11781CAA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A145DD7A-D95C-492A-8AFF-52BF11781CAA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A145DD7A-D95C-492A-8AFF-52BF11781CAA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A145DD7A-D95C-492A-8AFF-52BF11781CAA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{35A8FE06-7E8C-49B9-89F5-A28FAD110B56}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{35A8FE06-7E8C-49B9-89F5-A28FAD110B56}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{35A8FE06-7E8C-49B9-89F5-A28FAD110B56}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{35A8FE06-7E8C-49B9-89F5-A28FAD110B56}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2EA03AEA-1162-4D1D-AFE1-3C5CB4FB54EB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2EA03AEA-1162-4D1D-AFE1-3C5CB4FB54EB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2EA03AEA-1162-4D1D-AFE1-3C5CB4FB54EB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2EA03AEA-1162-4D1D-AFE1-3C5CB4FB54EB}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{623CC348-E3FE-4FF0-84BF-60A49E8DE5F8} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{F2290576-E291-4D8C-8A2B-57EE18370202} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{A145DD7A-D95C-492A-8AFF-52BF11781CAA} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{35A8FE06-7E8C-49B9-89F5-A28FAD110B56} = {02EA681E-C7D8-13C7-8484-4AC65E1B71E8}
+		{2EA03AEA-1162-4D1D-AFE1-3C5CB4FB54EB} = {C18635AA-A0DA-4CA3-8B35-36BD00944F53}
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {667B088F-606E-4FDA-94BD-AB7CE499B8BA}
+	EndGlobalSection
+EndGlobal
