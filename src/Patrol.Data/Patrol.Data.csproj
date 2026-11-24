@@ -17,4 +17,8 @@
     <ProjectReference Include="..\Patrol.Core\Patrol.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts\**\*.sql" />
+  </ItemGroup>
+
 </Project>
