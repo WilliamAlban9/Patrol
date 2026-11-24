@@ -3,26 +3,33 @@ using Google.OrTools.LinearSolver;
 namespace Patrol.Scheduling;
 
 /// <summary>
-/// Coverage variables and the constraints shared by every linear program of the model: (2) exact contracted rounds,
-/// (3) slot capacity, (4) at most one round per client and shift, and (5) 0 &lt;= c_ij &lt;= 1.
+/// Coverage and deficit variables and the constraints shared by every linear program of the model:
+/// (2) contracted rounds, Σ_j c_ij + s_i = n_i, where s_i is the deficit of client i; (3) slot capacity;
+/// (4) at most one round per client and shift; and (5) 0 &lt;= c_ij &lt;= 1, s_i &gt;= 0.
 /// Each solver adds its own objective and its own loss constraints on top.
 /// </summary>
 internal sealed class CoverageModel : IDisposable
 {
     private readonly SchedulingProblem problem;
 
-    private CoverageModel(SchedulingProblem problem, Solver solver, Variable[,] coverage)
+    private CoverageModel(SchedulingProblem problem, Solver solver, Variable[,] coverage, Variable[] deficit)
     {
         this.problem = problem;
         Solver = solver;
         Coverage = coverage;
+        Deficit = deficit;
     }
 
     public Solver Solver { get; }
 
     public Variable[,] Coverage { get; }
 
-    public static CoverageModel Create(SchedulingProblem problem)
+    /// <summary>Rounds of each client that cannot be scheduled (s_i).</summary>
+    public Variable[] Deficit { get; }
+
+    /// <param name="problem">Input of the model.</param>
+    /// <param name="allowDeficit">False forces every deficit to zero: only strict schedules are feasible.</param>
+    public static CoverageModel Create(SchedulingProblem problem, bool allowDeficit = true)
     {
         var clients = problem.Clients;
         var slots = problem.Slots;
@@ -40,15 +47,19 @@ internal sealed class CoverageModel : IDisposable
             }
         }
 
-        // (2) Σ_j c_ij = n_i: contracted rounds are an exact number, not an upper bound.
+        // (2) Σ_j c_ij + s_i = n_i: the contracted rounds are an exact number; any shortfall is explicit in s_i.
+        var deficit = new Variable[clients.Count];
         for (var i = 0; i < clients.Count; i++)
         {
             var rounds = clients[i].ContractedRounds;
+            deficit[i] = solver.MakeNumVar(0.0, allowDeficit ? rounds : 0.0, $"s_{i}");
             var constraint = solver.MakeConstraint(rounds, rounds, $"rounds_{i}");
             for (var j = 0; j < slots.Count; j++)
             {
                 constraint.SetCoefficient(coverage[i, j], 1.0);
             }
+
+            constraint.SetCoefficient(deficit[i], 1.0);
         }
 
         // (3) Σ_i c_ij <= m_j
@@ -75,8 +86,20 @@ internal sealed class CoverageModel : IDisposable
             }
         }
 
-        return new CoverageModel(problem, solver, coverage);
+        return new CoverageModel(problem, solver, coverage, deficit);
     }
+
+    /// <summary>Keeps the total deficit at or below the minimum found in the deficit stage: Σ_i s_i &lt;= S*.</summary>
+    public void LimitTotalDeficit(double maximum)
+    {
+        var constraint = Solver.MakeConstraint(0.0, maximum, "total_deficit");
+        foreach (var variable in Deficit)
+        {
+            constraint.SetCoefficient(variable, 1.0);
+        }
+    }
+
+    public double[] DeficitValues() => Deficit.Select(variable => variable.SolutionValue()).ToArray();
 
     public double[,] Values()
     {

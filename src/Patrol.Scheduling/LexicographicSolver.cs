@@ -3,116 +3,149 @@ using Google.OrTools.LinearSolver;
 namespace Patrol.Scheduling;
 
 /// <summary>
-/// Stage 1 of the model, final version: lexicographic minimax. The basic minimax only fixes the pairs that
-/// reach the maximum loss d*; for the remaining clients any split is optimal and the solver returns a vertex, which
-/// is close to a fixed schedule for them. Here a sequence of linear programs is solved: minimise the largest loss
-/// of the pairs not yet fixed, fix the pairs that cannot go below it in any optimal solution, and repeat until every
-/// pair is fixed. The first level is the same d* as the basic minimax.
+/// Stage 1 of the model: computes the coverage probabilities of one supervisor and one week in two priority levels.
+/// First the minimum total deficit S* is found, so contracted rounds are never given up to improve protection.
+/// Then, with the total deficit kept at S*, the vector of losses is minimised lexicographically: the largest loss
+/// first, then the next one, and so on. A single minimax program would leave the lower-risk clients with any
+/// optimal split, usually a vertex close to a fixed schedule; the lexicographic solution is unique.
 /// </summary>
 public static class LexicographicSolver
 {
-    // Absolute tolerance on losses, above the numerical precision of GLOP.
-    private const double Tolerance = 1e-6;
-
-    // A pair whose slack exceeds this value can still go below the current level.
-    private const double FreeThreshold = 1e-5;
+    /// <summary>
+    /// Absolute tolerance on losses, deficits and dual values. It is well above the numerical precision of GLOP,
+    /// so rounding in the solver cannot fix a pair by mistake.
+    /// </summary>
+    public const double Tolerance = 1e-6;
 
     public static CoverageSolution Solve(SchedulingProblem problem)
     {
         var clientCount = problem.Clients.Count;
         var slotCount = problem.Slots.Count;
 
-        // Fixed loss level of each pair; null while the pair is still free. Pairs with weight 0 never bind.
+        // Deficit stage: S* = min Σ s_i. Zero means a strict schedule exists.
+        var (deficitStatus, minimumDeficit) = MinimiseTotalDeficit(problem);
+        if (deficitStatus != Solver.ResultStatus.OPTIMAL)
+        {
+            return CoverageSolution.Infeasible(deficitStatus.ToString());
+        }
+
+        // Fixed loss level of each pair; null while the pair is free. Pairs with weight 0 have no loss and
+        // never enter the loss constraints.
         var level = new double?[clientCount, slotCount];
+        var hasLoss = new bool[clientCount, slotCount];
         for (var i = 0; i < clientCount; i++)
         {
             for (var j = 0; j < slotCount; j++)
             {
-                if (problem.Weight(i, j) == 0)
-                {
-                    level[i, j] = 0;
-                }
+                hasLoss[i, j] = problem.Weight(i, j) > 0;
             }
-        }
-
-        if (!FreePairs(level).Any())
-        {
-            return CoverageSolver.SolveMinimax(problem);
         }
 
         var firstMaxLoss = double.NaN;
-        var coverage = new double[0, 0];
-        var rounds = 0;
+        StageResult last;
+        var stages = 0;
 
-        while (FreePairs(level).Any())
+        while (true)
         {
-            rounds++;
-            var (status, maxLoss, values) = MinimiseFreeLoss(problem, level);
-            if (status != Solver.ResultStatus.OPTIMAL)
+            stages++;
+            last = SolveStage(problem, level, hasLoss, minimumDeficit);
+            if (last.Status != Solver.ResultStatus.OPTIMAL)
             {
-                return CoverageSolution.Infeasible(status.ToString());
+                return CoverageSolution.Infeasible(last.Status.ToString());
             }
 
-            if (rounds == 1)
+            if (stages == 1)
             {
-                firstMaxLoss = maxLoss;
+                firstMaxLoss = last.MaxLoss;
             }
 
-            coverage = values;
+            var free = FreePairs(level, hasLoss).ToList();
+            if (free.Count == 0 || last.MaxLoss <= Tolerance)
+            {
+                break;
+            }
 
-            var stuck = FindStuckPairs(problem, level, maxLoss);
+            // A positive dual value means the constraint is tight in every optimal solution (complementary
+            // slackness): the pair cannot go below z_k, so it is fixed at that level. The dual values of these
+            // constraints add up to one, so at least one pair is fixed in every stage.
+            var stuck = free.Where(p => Math.Abs(last.Duals[p.Client, p.Slot]) > Tolerance).ToList();
             if (stuck.Count == 0)
             {
-                // Numerical safeguard so that every round fixes at least one pair.
-                stuck = FreePairs(level)
-                    .Where(p => problem.Weight(p.Client, p.Slot) * (1 - values[p.Client, p.Slot]) >= maxLoss - Tolerance)
+                // Numerical safeguard: fix the pairs that reach the level in the solution found.
+                stuck = free
+                    .Where(p => problem.Weight(p.Client, p.Slot) * (1 - last.Coverage[p.Client, p.Slot]) >= last.MaxLoss - Tolerance)
                     .ToList();
             }
 
             if (stuck.Count == 0)
             {
-                stuck = FreePairs(level).ToList();
+                break;
             }
 
             foreach (var (client, slot) in stuck)
             {
-                level[client, slot] = maxLoss;
+                level[client, slot] = last.MaxLoss;
             }
         }
 
-        return CoverageSolution.Feasible(firstMaxLoss, coverage, rounds);
+        return CoverageSolution.Feasible(problem, firstMaxLoss, last.Coverage, last.Deficit, stages, Tolerance);
     }
 
-    /// <summary>Minimises the largest loss of the free pairs, keeping each fixed pair at or below its level.</summary>
-    private static (Solver.ResultStatus Status, double MaxLoss, double[,] Coverage) MinimiseFreeLoss(
-        SchedulingProblem problem, double?[,] level)
+    private static (Solver.ResultStatus Status, double MinimumDeficit) MinimiseTotalDeficit(SchedulingProblem problem)
     {
         using var model = CoverageModel.Create(problem);
-        var solver = model.Solver;
-        var maxLoss = solver.MakeNumVar(0.0, double.PositiveInfinity, "d");
-
-        for (var i = 0; i < problem.Clients.Count; i++)
+        var objective = model.Solver.Objective();
+        foreach (var variable in model.Deficit)
         {
-            for (var j = 0; j < problem.Slots.Count; j++)
+            objective.SetCoefficient(variable, 1.0);
+        }
+
+        objective.SetMinimization();
+        var status = model.Solver.Solve();
+        return status == Solver.ResultStatus.OPTIMAL
+            ? (status, objective.Value())
+            : (status, double.NaN);
+    }
+
+    /// <summary>
+    /// Stage k: min z subject to L_it(p) &lt;= z for every free pair, L_it(p) &lt;= ẑ_it for every fixed pair,
+    /// the common constraints, and Σ_i s_i &lt;= S*.
+    /// </summary>
+    private static StageResult SolveStage(SchedulingProblem problem, double?[,] level, bool[,] hasLoss, double minimumDeficit)
+    {
+        var clientCount = problem.Clients.Count;
+        var slotCount = problem.Slots.Count;
+
+        using var model = CoverageModel.Create(problem);
+        var solver = model.Solver;
+        model.LimitTotalDeficit(minimumDeficit + Tolerance);
+
+        var maxLoss = solver.MakeNumVar(0.0, double.PositiveInfinity, "z");
+        var lossConstraints = new Constraint?[clientCount, slotCount];
+
+        for (var i = 0; i < clientCount; i++)
+        {
+            for (var j = 0; j < slotCount; j++)
             {
-                var weight = problem.Weight(i, j);
-                if (weight == 0)
+                if (!hasLoss[i, j])
                 {
                     continue;
                 }
 
+                var weight = problem.Weight(i, j);
                 if (level[i, j] is double fixedLevel)
                 {
-                    // r_i · v_ij · (1 - c_ij) <= level
+                    // r_i · v_it · (1 - p_it) <= ẑ_it
                     var constraint = solver.MakeConstraint(weight - fixedLevel - Tolerance, double.PositiveInfinity, $"fixed_{i}_{j}");
                     constraint.SetCoefficient(model.Coverage[i, j], weight);
                 }
                 else
                 {
-                    // (1) d >= r_i · v_ij · (1 - c_ij)
+                    // (1) z >= r_i · v_it · (1 - p_it), written as z + r_i · v_it · p_it >= r_i · v_it
                     var constraint = solver.MakeConstraint(weight, double.PositiveInfinity, $"loss_{i}_{j}");
                     constraint.SetCoefficient(maxLoss, 1.0);
                     constraint.SetCoefficient(model.Coverage[i, j], weight);
+                    lossConstraints[i, j] = constraint;
                 }
             }
         }
@@ -122,88 +155,37 @@ public static class LexicographicSolver
         objective.SetMinimization();
 
         var status = solver.Solve();
-        return status == Solver.ResultStatus.OPTIMAL
-            ? (status, maxLoss.SolutionValue(), model.Values())
-            : (status, double.NaN, new double[0, 0]);
-    }
-
-    /// <summary>
-    /// Free pairs whose loss cannot go below the current level in any optimal solution. Each candidate gets a slack
-    /// variable that measures how far below the level it can go; the sum of slacks is maximised. Candidates with
-    /// positive slack are free and leave the list; when no candidate can move, the rest are stuck.
-    /// </summary>
-    private static List<(int Client, int Slot)> FindStuckPairs(SchedulingProblem problem, double?[,] level, double maxLoss)
-    {
-        var candidates = FreePairs(level).ToList();
-
-        while (candidates.Count > 0)
+        if (status != Solver.ResultStatus.OPTIMAL)
         {
-            using var model = CoverageModel.Create(problem);
-            var solver = model.Solver;
-
-            var slack = new Dictionary<(int Client, int Slot), Variable>();
-            foreach (var pair in candidates)
-            {
-                slack[pair] = solver.MakeNumVar(0.0, 1.0, $"t_{pair.Client}_{pair.Slot}");
-            }
-
-            for (var i = 0; i < problem.Clients.Count; i++)
-            {
-                for (var j = 0; j < problem.Slots.Count; j++)
-                {
-                    var weight = problem.Weight(i, j);
-                    if (weight == 0)
-                    {
-                        continue;
-                    }
-
-                    // r_i · v_ij · (1 - c_ij) + t_ij <= limit
-                    var limit = level[i, j] ?? maxLoss;
-                    var constraint = solver.MakeConstraint(weight - limit - Tolerance, double.PositiveInfinity, $"limit_{i}_{j}");
-                    constraint.SetCoefficient(model.Coverage[i, j], weight);
-                    if (slack.TryGetValue((i, j), out var t))
-                    {
-                        constraint.SetCoefficient(t, -1.0);
-                    }
-                }
-            }
-
-            var objective = solver.Objective();
-            foreach (var t in slack.Values)
-            {
-                objective.SetCoefficient(t, 1.0);
-            }
-
-            objective.SetMaximization();
-
-            if (solver.Solve() != Solver.ResultStatus.OPTIMAL)
-            {
-                return candidates;
-            }
-
-            var free = candidates.Where(p => slack[p].SolutionValue() > FreeThreshold).ToList();
-            if (free.Count == 0)
-            {
-                return candidates;
-            }
-
-            candidates = candidates.Except(free).ToList();
+            return new StageResult(status, double.NaN, new double[0, 0], [], new double[0, 0]);
         }
 
-        return candidates;
+        var duals = new double[clientCount, slotCount];
+        for (var i = 0; i < clientCount; i++)
+        {
+            for (var j = 0; j < slotCount; j++)
+            {
+                duals[i, j] = lossConstraints[i, j]?.DualValue() ?? 0.0;
+            }
+        }
+
+        return new StageResult(status, maxLoss.SolutionValue(), model.Values(), model.DeficitValues(), duals);
     }
 
-    private static IEnumerable<(int Client, int Slot)> FreePairs(double?[,] level)
+    private static IEnumerable<(int Client, int Slot)> FreePairs(double?[,] level, bool[,] hasLoss)
     {
         for (var i = 0; i < level.GetLength(0); i++)
         {
             for (var j = 0; j < level.GetLength(1); j++)
             {
-                if (level[i, j] is null)
+                if (hasLoss[i, j] && level[i, j] is null)
                 {
                     yield return (i, j);
                 }
             }
         }
     }
+
+    private sealed record StageResult(
+        Solver.ResultStatus Status, double MaxLoss, double[,] Coverage, double[] Deficit, double[,] Duals);
 }

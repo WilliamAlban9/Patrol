@@ -1,6 +1,6 @@
 namespace Patrol.Scheduling;
 
-/// <summary>A client of the zone that enters the model.</summary>
+/// <summary>A client with preventive rounds in one of the supervisor's zones.</summary>
 /// <param name="Id">Client identifier, kept only to trace results back.</param>
 /// <param name="Risk">Risk level from 1 to 5 (r_i).</param>
 /// <param name="ContractedRounds">Exact number of rounds per week (n_i).</param>
@@ -9,20 +9,21 @@ public sealed record ClientInput(int Id, int Risk, int ContractedRounds);
 /// <summary>A concrete time slot of the week (a block of hours on a given shift).</summary>
 /// <param name="Id">Slot identifier, kept only to trace results back.</param>
 /// <param name="ShiftIndex">Shift the slot belongs to; at most one round per client and shift.</param>
-/// <param name="Capacity">Rounds that fit in the slot (m_j); 0 on rest shifts.</param>
+/// <param name="Capacity">Rounds that fit in the slot (c_t); 0 on rest shifts.</param>
 public sealed record SlotInput(int Id, int ShiftIndex, int Capacity);
 
 /// <summary>
-/// Input of the scheduling model for one zone and one week. It has no dependency on the database or the web
-/// application, so the simulator and the application solve exactly the same problem.
+/// Input of the scheduling model for one supervisor and one week, with the clients of all the supervisor's zones:
+/// the zones share the supervisor's capacity, so they are solved together. It has no dependency on the database or
+/// the web application, so the simulator and the application solve exactly the same problem.
 /// </summary>
 public sealed class SchedulingProblem
 {
     private readonly double[,] vulnerability;
 
-    /// <param name="clients">Clients of the zone.</param>
+    /// <param name="clients">Clients of the supervisor's zones.</param>
     /// <param name="slots">Slots of the week.</param>
-    /// <param name="vulnerability">Weight between 0 and 1 for each (client, slot) pair (v_ij), indexed by position.</param>
+    /// <param name="vulnerability">Weight between 0 and 1 for each (client, slot) pair (v_it), indexed by position.</param>
     public SchedulingProblem(IReadOnlyList<ClientInput> clients, IReadOnlyList<SlotInput> slots, double[,] vulnerability)
     {
         if (vulnerability.GetLength(0) != clients.Count || vulnerability.GetLength(1) != slots.Count)
@@ -51,6 +52,30 @@ public sealed class SchedulingProblem
             }
         }
 
+        for (var j = 0; j < slots.Count; j++)
+        {
+            if (slots[j].Capacity < 0)
+            {
+                throw new ArgumentException($"Slot {slots[j].Id}: capacity cannot be negative.");
+            }
+
+            // Assumption of the model: on a service slot every pair has a positive weight. With a zero weight the
+            // pair has no loss, its probability is left undetermined and could become a fixed pattern.
+            if (slots[j].Capacity == 0)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < clients.Count; i++)
+            {
+                if (vulnerability[i, j] <= 0)
+                {
+                    throw new ArgumentException(
+                        $"Slot {slots[j].Id}: every service slot needs a vulnerability above 0 (client {clients[i].Id}).");
+                }
+            }
+        }
+
         Clients = clients;
         Slots = slots;
         this.vulnerability = vulnerability;
@@ -62,6 +87,6 @@ public sealed class SchedulingProblem
 
     public double Vulnerability(int client, int slot) => vulnerability[client, slot];
 
-    /// <summary>Loss caused by an attack on the pair if it is not covered: r_i · v_ij.</summary>
+    /// <summary>Loss caused by an attack on the pair if it is not covered: r_i · v_it.</summary>
     public double Weight(int client, int slot) => Clients[client].Risk * vulnerability[client, slot];
 }
