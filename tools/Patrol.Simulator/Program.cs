@@ -36,7 +36,94 @@ Print("Example 1 · Lexicographic minimax", enough, LexicographicSolver.Solve(en
 // minimax has no answer, while the model finds the minimum deficit and an elastic schedule with its diagnostic.
 var scarce = Problem(capacity: 1);
 Print("Example 2 · Basic minimax", scarce, CoverageSolver.SolveMinimax(scarce));
-Print("Example 2 · Lexicographic minimax with deficit stage", scarce, LexicographicSolver.Solve(scarce));
+var scarceSolution = LexicographicSolver.Solve(scarce);
+Print("Example 2 · Lexicographic minimax with deficit stage", scarce, scarceSolution);
+
+// Stage 2: draw concrete weekly schedules from the probabilities of example 1.
+var enoughSolution = LexicographicSolver.Solve(enough);
+PrintSchedule("Example 1 · Schedule drawn with seed 2026", enough, ScheduleSampler.Sample(enough, enoughSolution, seed: 2026));
+PrintSchedule("Example 2 · Elastic schedule drawn with seed 2026", scarce, ScheduleSampler.Sample(scarce, scarceSolution, seed: 2026));
+CheckSampling(enough, enoughSolution, weeks: 10_000);
+
+void PrintSchedule(string title, SchedulingProblem problem, WeeklySchedule schedule)
+{
+    Console.WriteLine($"=== {title} ===");
+    for (var j = 0; j < problem.Slots.Count; j++)
+    {
+        var visited = schedule.Rounds.Where(r => r.SlotIndex == j).Select(r => $"C{r.ClientId}");
+        Console.WriteLine($"{slotNames[j]}: {string.Join(", ", visited)}");
+    }
+
+    Console.WriteLine();
+}
+
+// Draws many weeks with consecutive seeds and checks every schedule and the frequency of every pair.
+void CheckSampling(SchedulingProblem problem, CoverageSolution solution, int weeks)
+{
+    var clientCount = problem.Clients.Count;
+    var slotCount = problem.Slots.Count;
+    var counts = new int[clientCount, slotCount];
+    var invalid = 0;
+
+    for (var week = 1; week <= weeks; week++)
+    {
+        var schedule = ScheduleSampler.Sample(problem, solution, seed: week);
+        var roundsOk = Enumerable.Range(0, clientCount)
+            .All(i => schedule.RoundsOf(i) == problem.Clients[i].ContractedRounds - (int)Math.Round(solution.Deficit[i]));
+        var capacityOk = Enumerable.Range(0, slotCount)
+            .All(j => schedule.Rounds.Count(r => r.SlotIndex == j) <= problem.Slots[j].Capacity);
+        var shiftOk = schedule.Rounds
+            .GroupBy(r => (r.ClientIndex, problem.Slots[r.SlotIndex].ShiftIndex))
+            .All(g => g.Count() <= 1);
+        if (!roundsOk || !capacityOk || !shiftOk)
+        {
+            invalid++;
+        }
+
+        foreach (var round in schedule.Rounds)
+        {
+            counts[round.ClientIndex, round.SlotIndex]++;
+        }
+    }
+
+    // Standardised difference between observed frequency and probability: |f − p| / √(p(1 − p) / N).
+    var maxDifference = 0.0;
+    var maxZ = 0.0;
+    var aboveFour = 0;
+    for (var i = 0; i < clientCount; i++)
+    {
+        for (var j = 0; j < slotCount; j++)
+        {
+            var p = solution.Coverage[i, j];
+            var f = (double)counts[i, j] / weeks;
+            maxDifference = Math.Max(maxDifference, Math.Abs(f - p));
+            if (p > 1e-6 && p < 1 - 1e-6)
+            {
+                var z = Math.Abs(f - p) / Math.Sqrt(p * (1 - p) / weeks);
+                maxZ = Math.Max(maxZ, z);
+                if (z > 4)
+                {
+                    aboveFour++;
+                }
+            }
+        }
+    }
+
+    Console.WriteLine($"=== Sampling check · {weeks:N0} weeks ===");
+    Console.WriteLine($"Schedules that break rounds, capacity or one round per shift: {invalid}");
+    Console.WriteLine($"Largest |frequency − probability|: {maxDifference:F4}");
+    Console.WriteLine($"Largest standardised difference: {maxZ:F2}   pairs above 4: {aboveFour}");
+    Console.WriteLine();
+    Console.WriteLine("Observed frequencies:");
+    for (var i = 0; i < clientCount; i++)
+    {
+        Console.WriteLine(
+            $"C{problem.Clients[i].Id}".PadRight(10)
+            + string.Concat(Enumerable.Range(0, slotCount).Select(j => ((double)counts[i, j] / weeks).ToString("F3").PadLeft(11))));
+    }
+
+    Console.WriteLine();
+}
 
 SchedulingProblem Problem(int capacity) =>
     new(clients,
