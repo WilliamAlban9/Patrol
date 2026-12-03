@@ -21,6 +21,9 @@ public sealed class SchedulingProblem
 {
     private readonly double[,] vulnerability;
 
+    // Clients each entry stands for; 1 except in the grouped problem built by GroupIdenticalClients.
+    private int[] multiplicity;
+
     /// <param name="clients">Clients of the supervisor's zones.</param>
     /// <param name="slots">Slots of the week.</param>
     /// <param name="vulnerability">Weight between 0 and 1 for each (client, slot) pair (v_it), indexed by position.</param>
@@ -79,6 +82,7 @@ public sealed class SchedulingProblem
         Clients = clients;
         Slots = slots;
         this.vulnerability = vulnerability;
+        multiplicity = Enumerable.Repeat(1, clients.Count).ToArray();
     }
 
     public IReadOnlyList<ClientInput> Clients { get; }
@@ -89,4 +93,57 @@ public sealed class SchedulingProblem
 
     /// <summary>Loss caused by an attack on the pair if it is not covered: r_i · v_it.</summary>
     public double Weight(int client, int slot) => Clients[client].Risk * vulnerability[client, slot];
+
+    /// <summary>Number of real clients an entry stands for (1 unless the problem is grouped).</summary>
+    internal int Multiplicity(int client) => multiplicity[client];
+
+    /// <summary>
+    /// Groups the clients that are identical for the model (same risk, contracted rounds and vulnerability in every
+    /// slot). The lexicographic solution is unique and swapping two identical clients turns an optimal solution
+    /// into another one, so identical clients always receive the same probabilities. Solving one entry per group,
+    /// with capacity and deficit counted by the size of the group, gives the same result with a much smaller
+    /// program. groupOf maps every client to its group.
+    /// </summary>
+    internal SchedulingProblem GroupIdenticalClients(out int[] groupOf)
+    {
+        var groups = new Dictionary<string, int>();
+        var representatives = new List<int>();
+        var sizes = new List<int>();
+        groupOf = new int[Clients.Count];
+
+        for (var i = 0; i < Clients.Count; i++)
+        {
+            var key = new System.Text.StringBuilder($"{Clients[i].Risk}|{Clients[i].ContractedRounds}");
+            for (var j = 0; j < Slots.Count; j++)
+            {
+                key.Append('|').Append(BitConverter.DoubleToInt64Bits(vulnerability[i, j]));
+            }
+
+            if (!groups.TryGetValue(key.ToString(), out var group))
+            {
+                group = representatives.Count;
+                groups.Add(key.ToString(), group);
+                representatives.Add(i);
+                sizes.Add(0);
+            }
+
+            groupOf[i] = group;
+            sizes[group] += multiplicity[i];
+        }
+
+        var weights = new double[representatives.Count, Slots.Count];
+        for (var g = 0; g < representatives.Count; g++)
+        {
+            for (var j = 0; j < Slots.Count; j++)
+            {
+                weights[g, j] = vulnerability[representatives[g], j];
+            }
+        }
+
+        var grouped = new SchedulingProblem(representatives.Select(i => Clients[i]).ToList(), Slots, weights)
+        {
+            multiplicity = sizes.ToArray(),
+        };
+        return grouped;
+    }
 }

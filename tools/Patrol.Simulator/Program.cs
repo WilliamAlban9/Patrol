@@ -1,5 +1,13 @@
 using Patrol.Scheduling;
 
+// "dotnet run -- timing" (or the argument "timing" in Visual Studio) measures the model with 160 clients
+// instead of running the small examples.
+if (args.Contains("timing"))
+{
+    TimingScenario.Run();
+    return;
+}
+
 // Small examples that check the model end to end: 5 clients, 2 shifts of 3 slots each.
 // Housing is more exposed during the day (empty); a shop is more exposed at night (closed).
 var clients = new List<ClientInput>

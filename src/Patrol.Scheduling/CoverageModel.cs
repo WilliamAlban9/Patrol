@@ -62,13 +62,13 @@ internal sealed class CoverageModel : IDisposable
             constraint.SetCoefficient(deficit[i], 1.0);
         }
 
-        // (3) Σ_i c_ij <= m_j
+        // (3) Σ_i c_ij <= m_j (in a grouped problem each entry counts as many clients as its group has)
         for (var j = 0; j < slots.Count; j++)
         {
             var constraint = solver.MakeConstraint(0.0, slots[j].Capacity, $"capacity_{j}");
             for (var i = 0; i < clients.Count; i++)
             {
-                constraint.SetCoefficient(coverage[i, j], 1.0);
+                constraint.SetCoefficient(coverage[i, j], problem.Multiplicity(i));
             }
         }
 
@@ -93,9 +93,9 @@ internal sealed class CoverageModel : IDisposable
     public void LimitTotalDeficit(double maximum)
     {
         var constraint = Solver.MakeConstraint(0.0, maximum, "total_deficit");
-        foreach (var variable in Deficit)
+        for (var i = 0; i < Deficit.Length; i++)
         {
-            constraint.SetCoefficient(variable, 1.0);
+            constraint.SetCoefficient(Deficit[i], problem.Multiplicity(i));
         }
     }
 

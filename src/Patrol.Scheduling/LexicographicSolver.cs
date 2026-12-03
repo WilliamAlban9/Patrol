@@ -19,6 +19,31 @@ public static class LexicographicSolver
 
     public static CoverageSolution Solve(SchedulingProblem problem)
     {
+        // Identical clients receive the same probabilities, so the program is solved once per group of identical
+        // clients and the result is copied to every member. The draw is still made with every real client.
+        var grouped = problem.GroupIdenticalClients(out var groupOf);
+        var solution = SolveGrouped(grouped);
+        if (!solution.IsFeasible)
+        {
+            return solution;
+        }
+
+        var coverage = new double[problem.Clients.Count, problem.Slots.Count];
+        var deficit = new double[problem.Clients.Count];
+        for (var i = 0; i < problem.Clients.Count; i++)
+        {
+            deficit[i] = solution.Deficit[groupOf[i]];
+            for (var j = 0; j < problem.Slots.Count; j++)
+            {
+                coverage[i, j] = solution.Coverage[groupOf[i], j];
+            }
+        }
+
+        return CoverageSolution.Feasible(problem, solution.MaxLoss, coverage, deficit, solution.Stages, Tolerance);
+    }
+
+    private static CoverageSolution SolveGrouped(SchedulingProblem problem)
+    {
         var clientCount = problem.Clients.Count;
         var slotCount = problem.Slots.Count;
 
@@ -95,9 +120,9 @@ public static class LexicographicSolver
     {
         using var model = CoverageModel.Create(problem);
         var objective = model.Solver.Objective();
-        foreach (var variable in model.Deficit)
+        for (var i = 0; i < model.Deficit.Length; i++)
         {
-            objective.SetCoefficient(variable, 1.0);
+            objective.SetCoefficient(model.Deficit[i], problem.Multiplicity(i));
         }
 
         objective.SetMinimization();
