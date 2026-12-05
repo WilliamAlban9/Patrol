@@ -1,0 +1,44 @@
+@page "{id:int}"
+@model Patrol.Web.Pages.Admin.Users.EditModel
+@{
+    ViewData["Title"] = "Editar usuario";
+}
+
+<h1 class="h3 mb-1">Editar usuario</h1>
+<p class="text-muted mb-3">@Model.UserName · @(Model.Role == Roles.Admin ? "Administrador" : "Supervisor")</p>
+
+<form method="post" class="col-12 col-md-8 col-lg-6">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <div class="mb-3">
+        <label asp-for="Input.FullName" class="form-label">Nombre completo</label>
+        <input asp-for="Input.FullName" class="form-control" />
+        <span asp-validation-for="Input.FullName" class="text-danger"></span>
+    </div>
+    <div class="row">
+        <div class="col-sm-6 mb-3">
+            <label asp-for="Input.IdentityNumber" class="form-label">Cédula</label>
+            <input asp-for="Input.IdentityNumber" class="form-control" />
+            <span asp-validation-for="Input.IdentityNumber" class="text-danger"></span>
+        </div>
+        <div class="col-sm-6 mb-3">
+            <label asp-for="Input.Phone" class="form-label">Teléfono</label>
+            <input asp-for="Input.Phone" class="form-control" />
+            <span asp-validation-for="Input.Phone" class="text-danger"></span>
+        </div>
+    </div>
+    <div class="mb-3">
+        <label asp-for="Input.Email" class="form-label">Correo</label>
+        <input asp-for="Input.Email" class="form-control" />
+        <span asp-validation-for="Input.Email" class="text-danger"></span>
+    </div>
+    <div class="form-check mb-3">
+        <input asp-for="Input.IsActive" class="form-check-input" />
+        <label asp-for="Input.IsActive" class="form-check-label">Activo (puede iniciar sesión)</label>
+    </div>
+    <button type="submit" class="btn btn-primary">Guardar</button>
+    <a asp-page="Index" class="btn btn-link">Cancelar</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

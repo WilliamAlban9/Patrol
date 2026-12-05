@@ -22,6 +22,7 @@
                         @if (User.IsInRole(Roles.Admin))
                         {
                             <li class="nav-item"><a class="nav-link" asp-page="/Admin/Index">Inicio</a></li>
+                            <li class="nav-item"><a class="nav-link" asp-page="/Admin/Users/Index">Usuarios</a></li>
                         }
                         @if (User.IsInRole(Roles.Supervisor))
                         {

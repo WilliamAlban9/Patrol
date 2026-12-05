@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Patrol.Core;
+using Patrol.Core.Users;
 using Patrol.Data;
+using Patrol.Data.Users;
 using Patrol.Web.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,6 +12,11 @@ var connectionString = builder.Configuration.GetConnectionString("Patrol")
 
 builder.Services.AddSingleton(new SqlConnectionFactory(connectionString));
 builder.Services.AddSingleton<StoredProcedureExecutor>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IPasswordHasher, BCryptPasswordHasher>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<SignInService>();
+builder.Services.AddScoped<UserService>();
 
 // Cookie authentication: a single web application serves both roles, so no tokens are needed.
 builder.Services
@@ -21,7 +28,11 @@ builder.Services
         options.AccessDeniedPath = "/Account/AccessDenied";
         options.ExpireTimeSpan = TimeSpan.FromHours(12);
         options.SlidingExpiration = true;
+        options.Cookie.Name = "Patrol.Auth";
         options.Cookie.HttpOnly = true;
+        // Only over HTTPS (also on localhost in development) and not sent on requests started by other sites.
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
     });
 
 builder.Services.AddAuthorizationBuilder()
@@ -42,6 +53,22 @@ var app = builder.Build();
 if (app.Configuration.GetValue<bool>("Database:UpgradeOnStartup"))
 {
     DatabaseMigrator.Upgrade(connectionString);
+}
+
+// First administrator of a new installation. The password is read from configuration outside the repository
+// (user secrets in development, an environment variable in an installation) and is used only while there are
+// no users.
+var initialAdmin = app.Configuration.GetSection("InitialAdmin");
+if (!string.IsNullOrWhiteSpace(initialAdmin["Password"]))
+{
+    using var scope = app.Services.CreateScope();
+    var authentication = scope.ServiceProvider.GetRequiredService<SignInService>();
+    var created = await authentication.EnsureInitialAdminAsync(
+        initialAdmin["UserName"] ?? "admin", initialAdmin["FullName"] ?? "Administrador", initialAdmin["Password"]!);
+    if (created)
+    {
+        app.Logger.LogInformation("Initial administrator created.");
+    }
 }
 
 if (!app.Environment.IsDevelopment())
