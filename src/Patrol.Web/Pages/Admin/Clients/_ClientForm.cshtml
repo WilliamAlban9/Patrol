@@ -1,0 +1,86 @@
+@model Patrol.Web.Pages.Admin.Clients.ClientInput
+@{
+    var lists = (Patrol.Web.Pages.Admin.Clients.ClientFormLists)ViewData["Lists"]!;
+    var showActive = ViewData["ShowActive"] is true;
+}
+
+<div class="row">
+    <div class="col-sm-6 mb-3">
+        <label asp-for="ZoneId" class="form-label">Zona (supervisor)</label>
+        <select asp-for="ZoneId" asp-items="lists.Zones" class="form-select">
+            <option value="0">Seleccione…</option>
+        </select>
+        <span asp-validation-for="ZoneId" class="text-danger"></span>
+    </div>
+    <div class="col-sm-6 mb-3">
+        <label asp-for="PropertyTypeId" class="form-label">Tipo de inmueble</label>
+        <select asp-for="PropertyTypeId" asp-items="lists.PropertyTypes" class="form-select">
+            <option value="0">Seleccione…</option>
+        </select>
+        <span asp-validation-for="PropertyTypeId" class="text-danger"></span>
+    </div>
+</div>
+<div class="mb-3">
+    <label asp-for="Name" class="form-label">Nombre</label>
+    <input asp-for="Name" class="form-control" />
+    <span asp-validation-for="Name" class="text-danger"></span>
+</div>
+<div class="mb-3">
+    <label asp-for="Address" class="form-label">Dirección</label>
+    <input asp-for="Address" class="form-control" />
+    <span asp-validation-for="Address" class="text-danger"></span>
+</div>
+<div class="row">
+    <div class="col-sm-6 mb-3">
+        <label asp-for="ContactName" class="form-label">Persona de contacto</label>
+        <input asp-for="ContactName" class="form-control" />
+        <span asp-validation-for="ContactName" class="text-danger"></span>
+    </div>
+    <div class="col-sm-6 mb-3">
+        <label asp-for="Phone" class="form-label">Teléfono</label>
+        <input asp-for="Phone" class="form-control" />
+        <span asp-validation-for="Phone" class="text-danger"></span>
+    </div>
+</div>
+<div class="row">
+    <div class="col-sm-6 mb-3">
+        <label asp-for="Latitude" class="form-label">Latitud</label>
+        <input asp-for="Latitude" class="form-control" placeholder="-0.123456" inputmode="decimal" />
+        <span asp-validation-for="Latitude" class="text-danger"></span>
+    </div>
+    <div class="col-sm-6 mb-3">
+        <label asp-for="Longitude" class="form-label">Longitud</label>
+        <input asp-for="Longitude" class="form-control" placeholder="-78.456789" inputmode="decimal" />
+        <span asp-validation-for="Longitude" class="text-danger"></span>
+    </div>
+</div>
+<div class="row">
+    <div class="col-sm-6 mb-3">
+        <label asp-for="RiskLevel" class="form-label">Nivel de riesgo</label>
+        <select asp-for="RiskLevel" class="form-select">
+            <option value="1">1 · Bajo</option>
+            <option value="2">2</option>
+            <option value="3">3 · Medio</option>
+            <option value="4">4</option>
+            <option value="5">5 · Alto</option>
+        </select>
+        <div class="form-text">Considere el tipo de inmueble, las alarmas de los últimos 12 meses y el sector.</div>
+        <span asp-validation-for="RiskLevel" class="text-danger"></span>
+    </div>
+    <div class="col-sm-6 mb-3">
+        <label asp-for="ContractedRoundsPerWeek" class="form-label">Rondas contratadas por semana</label>
+        <input asp-for="ContractedRoundsPerWeek" class="form-control" type="number" min="0" max="7" />
+        <span asp-validation-for="ContractedRoundsPerWeek" class="text-danger"></span>
+    </div>
+</div>
+@if (showActive)
+{
+    <div class="form-check mb-3">
+        <input asp-for="IsActive" class="form-check-input" />
+        <label asp-for="IsActive" class="form-check-label">Activo (entra en los próximos calendarios)</label>
+    </div>
+}
+else
+{
+    <input type="hidden" asp-for="IsActive" />
+}

@@ -1,0 +1,20 @@
+@page
+@model Patrol.Web.Pages.Admin.Clients.CreateModel
+@{
+    ViewData["Title"] = "Nuevo cliente";
+    ViewData["Lists"] = Model.Lists;
+    ViewData["ShowActive"] = false;
+}
+
+<h1 class="h3 mb-3">Nuevo cliente</h1>
+
+<form method="post" class="col-12 col-lg-8">
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+    <partial name="_ClientForm" for="Input" view-data="ViewData" />
+    <button type="submit" class="btn btn-primary">Guardar</button>
+    <a asp-page="Index" class="btn btn-link">Cancelar</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
