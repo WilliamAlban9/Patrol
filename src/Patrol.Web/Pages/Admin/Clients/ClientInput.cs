@@ -10,6 +10,10 @@ namespace Patrol.Web.Pages.Admin.Clients;
 /// </summary>
 public sealed class ClientInput
 {
+    [Required(ErrorMessage = "Ingrese el código del cliente.")]
+    [RegularExpression(@"^\s*[A-Za-z0-9-]{1,20}\s*$", ErrorMessage = "Hasta 20 caracteres: letras, números y guion.")]
+    public string Code { get; set; } = string.Empty;
+
     [Range(1, int.MaxValue, ErrorMessage = "Seleccione la zona.")]
     public int ZoneId { get; set; }
 
@@ -49,11 +53,12 @@ public sealed class ClientInput
     private const string Coordinate = @"^\s*-?\d{1,3}([.,]\d{1,6})?\s*$";
 
     public ClientData ToData() => new(
-        ZoneId, PropertyTypeId, Name, Address, ContactName, Phone,
+        Code, ZoneId, PropertyTypeId, Name, Address, ContactName, Phone,
         Parse(Latitude), Parse(Longitude), RiskLevel, ContractedRoundsPerWeek, IsActive);
 
     public static ClientInput From(ClientDetails client) => new()
     {
+        Code = client.Code,
         ZoneId = client.ZoneId,
         PropertyTypeId = client.PropertyTypeId,
         Name = client.Name,

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Patrol.Core.Configuration;
 
 namespace Patrol.Core.Clients;
@@ -10,6 +11,8 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
 {
     public const int MaxRoundsPerWeek = 7;
 
+    public const int MaxCodeLength = 20;
+
     public static readonly Error NotFound = new("clients.not_found", "El cliente no existe.");
     public static readonly Error MissingCompany = new(
         "clients.no_company", "Faltan los datos de la empresa (límites de coordenadas). Configúrelos antes de registrar clientes.");
@@ -19,6 +22,9 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
     public static readonly Error InvalidRounds = new(
         "clients.rounds", $"Las rondas por semana deben estar entre 0 y {MaxRoundsPerWeek}.");
     public static readonly Error MissingText = new("clients.text", "El nombre y la dirección son obligatorios.");
+    public static readonly Error InvalidCode = new(
+        "clients.code", "El código admite hasta 20 caracteres: letras, números y guion.");
+    public static readonly Error CodeTaken = new("clients.code_taken", "Ya existe un cliente con ese código.");
 
     public Task<IReadOnlyList<ClientListItem>> ListAsync(ClientFilter filter) => clients.GetAllAsync(filter);
 
@@ -26,7 +32,7 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
 
     public async Task<Result<int>> CreateAsync(ClientData client)
     {
-        var validation = await ValidateAsync(client);
+        var validation = await ValidateAsync(client, null);
         if (validation.Error is not null)
         {
             return Result<int>.Failure(validation.Error);
@@ -42,7 +48,7 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
             return Result.Failure(NotFound);
         }
 
-        var validation = await ValidateAsync(client);
+        var validation = await ValidateAsync(client, id);
         if (validation.Error is not null)
         {
             return Result.Failure(validation.Error);
@@ -52,8 +58,22 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
         return Result.Success();
     }
 
-    private async Task<(Error? Error, ClientData? Clean)> ValidateAsync(ClientData client)
+    private async Task<(Error? Error, ClientData? Clean)> ValidateAsync(ClientData client, int? currentId)
     {
+        // The code is the company's own identifier of the client: stored in capitals and unique, even among
+        // inactive clients, so duplicates are caught when the client list is loaded.
+        var code = (client.Code ?? string.Empty).Trim().ToUpperInvariant();
+        if (!CodePattern.IsMatch(code))
+        {
+            return (InvalidCode, null);
+        }
+
+        var owner = await clients.GetIdByCodeAsync(code);
+        if (owner is not null && owner != currentId)
+        {
+            return (CodeTaken, null);
+        }
+
         if (string.IsNullOrWhiteSpace(client.Name) || string.IsNullOrWhiteSpace(client.Address))
         {
             return (MissingText, null);
@@ -99,6 +119,7 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
 
         return (null, client with
         {
+            Code = code,
             Name = client.Name.Trim(),
             Address = client.Address.Trim(),
             ContactName = Clean(client.ContactName),
@@ -107,4 +128,6 @@ public sealed class ClientService(IClientRepository clients, ICatalogRepository 
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private static readonly Regex CodePattern = new("^[A-Z0-9-]{1,20}$", RegexOptions.Compiled);
 }

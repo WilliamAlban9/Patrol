@@ -17,6 +17,9 @@ public class IndexModel(ClientService clientService, ICatalogRepository catalog)
     [BindProperty(SupportsGet = true)]
     public bool IncludeInactive { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? Search { get; set; }
+
     [TempData]
     public string? Message { get; set; }
 
@@ -35,6 +38,6 @@ public class IndexModel(ClientService clientService, ICatalogRepository catalog)
             .Select(z => new SelectListItem(z.SupervisorName, z.SupervisorId.ToString()))
             .ToList();
         Zones = zones.Select(z => new SelectListItem(z.Name, z.Id.ToString())).ToList();
-        Clients = await clientService.ListAsync(new ClientFilter(SupervisorId, ZoneId, IncludeInactive));
+        Clients = await clientService.ListAsync(new ClientFilter(SupervisorId, ZoneId, IncludeInactive, Search));
     }
 }

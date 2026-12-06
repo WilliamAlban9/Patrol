@@ -5,6 +5,13 @@
 }
 
 <div class="row">
+    <div class="col-sm-4 mb-3">
+        <label asp-for="Code" class="form-label">Código</label>
+        <input asp-for="Code" class="form-control text-uppercase" maxlength="20" autocomplete="off" />
+        <span asp-validation-for="Code" class="text-danger"></span>
+    </div>
+</div>
+<div class="row">
     <div class="col-sm-6 mb-3">
         <label asp-for="ZoneId" class="form-label">Zona (supervisor)</label>
         <select asp-for="ZoneId" asp-items="lists.Zones" class="form-select">

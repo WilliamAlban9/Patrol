@@ -15,19 +15,23 @@
 }
 
 <form method="get" class="row g-2 align-items-end mb-3">
-    <div class="col-sm-4 col-lg-3">
+    <div class="col-sm-12 col-lg-3">
+        <label asp-for="Search" class="form-label">Código o nombre</label>
+        <input asp-for="Search" class="form-control" />
+    </div>
+    <div class="col-sm-4 col-lg-2">
         <label asp-for="SupervisorId" class="form-label">Supervisor</label>
         <select asp-for="SupervisorId" asp-items="Model.Supervisors" class="form-select">
             <option value="">Todos</option>
         </select>
     </div>
-    <div class="col-sm-4 col-lg-3">
+    <div class="col-sm-4 col-lg-2">
         <label asp-for="ZoneId" class="form-label">Zona</label>
         <select asp-for="ZoneId" asp-items="Model.Zones" class="form-select">
             <option value="">Todas</option>
         </select>
     </div>
-    <div class="col-sm-4 col-lg-3">
+    <div class="col-sm-4 col-lg-2">
         <div class="form-check mb-2">
             <input asp-for="IncludeInactive" class="form-check-input" />
             <label asp-for="IncludeInactive" class="form-check-label">Incluir inactivos</label>
@@ -44,6 +48,7 @@
     <table class="table table-sm align-middle">
         <thead>
             <tr>
+                <th>Código</th>
                 <th>Nombre</th>
                 <th>Zona</th>
                 <th>Supervisor</th>
@@ -58,6 +63,7 @@
             @foreach (var client in Model.Clients)
             {
                 <tr>
+                    <td>@client.Code</td>
                     <td>@client.Name</td>
                     <td>@client.ZoneName</td>
                     <td>@client.SupervisorName</td>
