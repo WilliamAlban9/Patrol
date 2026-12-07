@@ -1,0 +1,86 @@
+@page
+@model Patrol.Web.Pages.Admin.Schedules.IndexModel
+@using Patrol.Core.Schedules
+@{
+    ViewData["Title"] = "Calendarios";
+}
+
+<h1 class="h3 mb-3">Calendarios</h1>
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status">@Model.Message</div>
+}
+@if (Model.ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@Model.ErrorMessage</div>
+}
+
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-sm-6 col-lg-4">
+        <label for="week" class="form-label">Semana (de lunes 08:00 a lunes 08:00)</label>
+        <select id="week" name="week" asp-items="Model.Weeks" class="form-select" onchange="this.form.submit()"></select>
+    </div>
+</form>
+
+@if (Model.IsPastWeek)
+{
+    <div class="alert alert-secondary" role="status">Semana anterior: solo consulta.</div>
+}
+else
+{
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <form method="post" asp-page-handler="GenerateAll" asp-route-week="@Model.SelectedWeekText" class="generating-form">
+            <button type="submit" class="btn btn-primary">Generar para todos los supervisores</button>
+        </form>
+        <form method="post" asp-page-handler="PublishAllStrict" asp-route-week="@Model.SelectedWeekText" class="generating-form">
+            <button type="submit" class="btn btn-outline-success">Publicar todos los estrictos</button>
+        </form>
+    </div>
+    <p class="form-text">Generar crea un borrador por supervisor y no modifica los publicados. Los calendarios elásticos se revisan y aprueban uno por uno en su detalle.</p>
+}
+
+<div class="table-responsive">
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Supervisor</th>
+                <th>Estado</th>
+                <th>Generado</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.Supervisors)
+            {
+                <tr>
+                    <td>@row.SupervisorName</td>
+                    <td><partial name="_ScheduleStatusBadge" model="row" /></td>
+                    <td>@(row.GeneratedAtUtc is DateTime at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM HH:mm") : "")</td>
+                    <td class="text-end text-nowrap">
+                        @if (row.ScheduleId is int id)
+                        {
+                            <a asp-page="Details" asp-route-id="@id" class="btn btn-outline-secondary btn-sm">Ver</a>
+                        }
+                        @if (!Model.IsPastWeek && row.Status != ScheduleStatus.Published)
+                        {
+                            <form method="post" asp-page-handler="Generate" asp-route-supervisorId="@row.SupervisorId"
+                                  asp-route-week="@Model.SelectedWeekText" class="d-inline generating-form">
+                                <button type="submit" class="btn btn-outline-primary btn-sm">@(row.ScheduleId is null ? "Generar" : "Regenerar")</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<p class="form-text">
+    Calendario estricto: cumple todas las rondas contratadas. Calendario elástico: no caben todas; muestra el déficit
+    mínimo y su causa, y solo se publica con aprobación expresa.
+</p>
+
+@section Scripts {
+    <partial name="_GeneratingScript" />
+}

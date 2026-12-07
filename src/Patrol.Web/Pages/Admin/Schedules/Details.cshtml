@@ -1,0 +1,168 @@
+@page "{id:int}"
+@model Patrol.Web.Pages.Admin.Schedules.DetailsModel
+@using Patrol.Core.Schedules
+@{
+    var header = Model.View.Header;
+    var isDraft = header.Status == ScheduleStatus.Draft;
+    ViewData["Title"] = $"Calendario de {header.SupervisorName}";
+    string Local(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime().ToString("dd/MM/yyyy HH:mm");
+    string RiskClass(int risk) => risk switch { 5 => "text-bg-danger", 4 => "text-bg-warning", 3 => "text-bg-info", _ => "text-bg-light border" };
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+    <div>
+        <h1 class="h3 mb-0">@header.SupervisorName</h1>
+        <p class="text-muted mb-0">
+            Semana del @Model.WeekText · @Model.Shifts.Count turno(s) de servicio · @Model.View.Clients.Count cliente(s) ·
+            @Model.View.Clients.Sum(c => c.ContractedRounds) rondas contratadas
+        </p>
+    </div>
+    <div>
+        @if (!isDraft)
+        {
+            <span class="badge text-bg-success">Publicado</span>
+        }
+        else if (header.IsElastic)
+        {
+            <span class="badge text-bg-warning">Borrador elástico</span>
+        }
+        else
+        {
+            <span class="badge text-bg-primary">Borrador estricto</span>
+        }
+    </div>
+</div>
+
+@if (Model.Message is not null)
+{
+    <div class="alert alert-success" role="status">@Model.Message</div>
+}
+@if (Model.ErrorMessage is not null)
+{
+    <div class="alert alert-danger" role="alert">@Model.ErrorMessage</div>
+}
+
+@if (isDraft)
+{
+    <div class="alert alert-info" role="status">Vista previa: el supervisor todavía no ve este calendario.</div>
+}
+else
+{
+    <div class="alert alert-success" role="status">Publicado el @Local(header.PublishedAtUtc!.Value) por @header.PublishedByName.</div>
+}
+
+@if (header.IsElastic)
+{
+    <div class="alert alert-warning">
+        <p class="mb-1">@header.Diagnostic</p>
+        @if (header.ElasticApprovedAtUtc is DateTime approvedAt)
+        {
+            <p class="mb-0">Aprobado el @Local(approvedAt) por @header.ElasticApprovedByName.</p>
+        }
+        else if (isDraft)
+        {
+            <form method="post" asp-page-handler="Approve" class="mt-2">
+                <button type="submit" class="btn btn-warning btn-sm">Aprobar calendario elástico</button>
+            </form>
+        }
+    </div>
+}
+
+<div class="table-responsive mb-2">
+    <table class="table table-sm table-bordered align-top small mb-0">
+        <thead class="table-light">
+            <tr>
+                <th style="width: 7rem">Franja</th>
+                @foreach (var shift in Model.Shifts)
+                {
+                    <th>@Model.ShiftLabel(shift)</th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td class="text-nowrap">@row.Name</td>
+                    @foreach (var shift in Model.Shifts)
+                    {
+                        <td>
+                            @foreach (var round in Model.RoundsIn(shift, row.TimeSlotId))
+                            {
+                                <span class="badge @RiskClass(round.RiskLevel) me-1 mb-1" title="@round.ClientName">@round.ClientCode · @round.RiskLevel</span>
+                            }
+                        </td>
+                    }
+                </tr>
+            }
+            <tr class="table-light">
+                <td>Total</td>
+                @foreach (var shift in Model.Shifts)
+                {
+                    <td>@Model.RoundsOfShift(shift) ronda(s)</td>
+                }
+            </tr>
+        </tbody>
+    </table>
+</div>
+<p class="form-text mb-4">
+    Cada etiqueta: código del cliente · nivel de riesgo (rojo 5, amarillo 4, celeste 3, claro 1 y 2). Pase el cursor
+    sobre una etiqueta para ver el nombre. El orden de las visitas dentro de una franja lo decide el supervisor.
+</p>
+
+<h2 class="h5">Clientes</h2>
+<div class="table-responsive mb-3">
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Tipo de inmueble</th>
+                <th class="text-center">Riesgo</th>
+                <th class="text-center">Contratadas</th>
+                <th class="text-center">Programadas</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var client in Model.View.Clients)
+            {
+                <tr>
+                    <td>@client.Code</td>
+                    <td>@client.Name</td>
+                    <td>@client.PropertyTypeName</td>
+                    <td class="text-center">@client.RiskLevel</td>
+                    <td class="text-center">@client.ContractedRounds</td>
+                    <td class="text-center @(client.ScheduledRounds < client.ContractedRounds ? "text-danger fw-semibold" : "")">@client.ScheduledRounds</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<details class="mb-4">
+    <summary class="text-muted">Detalles técnicos</summary>
+    <ul class="small text-muted mt-2">
+        <li>Pérdida esperada máxima z: @header.MaxAttackerUtility?.ToString("0.0000")</li>
+        <li>Etapas del minimax lexicográfico: @header.LexStages · tolerancia @header.Tolerance?.ToString("0E0")</li>
+        <li>Tiempo de cálculo: @(header.SolveMilliseconds is int ms ? $"{ms / 1000.0:0.0} s" : "")</li>
+        <li>Semilla del sorteo: @header.RandomSeed</li>
+        <li>Generado el @Local(header.GeneratedAtUtc) por @header.GeneratedByName</li>
+    </ul>
+</details>
+
+<div class="d-flex flex-wrap justify-content-end gap-2">
+    <a asp-page="Index" asp-route-week="@Model.WeekValue" class="btn btn-outline-secondary">Volver</a>
+    @if (isDraft && Model.CanChange)
+    {
+        <form method="post" asp-page-handler="Regenerate" class="generating-form">
+            <button type="submit" class="btn btn-outline-primary">Regenerar</button>
+        </form>
+        <form method="post" asp-page-handler="Publish" class="generating-form">
+            <button type="submit" class="btn btn-success">Publicar</button>
+        </form>
+    }
+</div>
+
+@section Scripts {
+    <partial name="_GeneratingScript" />
+}

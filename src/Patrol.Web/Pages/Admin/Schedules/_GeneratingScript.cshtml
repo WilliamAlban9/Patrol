@@ -1,0 +1,7 @@
+<script>
+    // The model can take a few seconds: block the buttons and say so while the page works.
+    document.querySelectorAll('.generating-form').forEach(form => form.addEventListener('submit', () => {
+        document.querySelectorAll('.generating-form button').forEach(button => button.disabled = true);
+        form.querySelector('button').textContent = 'Procesando…';
+    }));
+</script>

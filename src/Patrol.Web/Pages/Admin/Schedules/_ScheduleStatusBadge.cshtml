@@ -1,0 +1,18 @@
+@model Patrol.Core.Schedules.WeekScheduleStatus
+@using Patrol.Core.Schedules
+@if (Model.ScheduleId is null)
+{
+    <span class="badge text-bg-light border">Sin generar</span>
+}
+else if (Model.Status == ScheduleStatus.Published)
+{
+    <span class="badge text-bg-success">Publicado</span>
+}
+else if (Model.IsElastic == true)
+{
+    <span class="badge text-bg-warning">Borrador elástico · déficit @Model.DeficitTotal?.ToString("0.##")</span>
+}
+else
+{
+    <span class="badge text-bg-primary">Borrador estricto</span>
+}

@@ -1,6 +1,7 @@
 ﻿-- Sample configuration data for development and demonstration. It is NOT a migration: run it by hand in
 -- SQL Server Management Studio on the development database, after creating the supervisors sup1 and sup2 from the
 -- web application. It can be run again: it only adds what is missing and resets the supervisor configuration.
+-- Section 8 needs the client code (script 0019).
 -- Every value is an illustrative assumption until the company measures it (stay and travel times, vulnerability).
 
 SET XACT_ABORT ON;
@@ -98,6 +99,36 @@ SELECT u.Id, s.Id, CASE WHEN DATEPART(HOUR, s.StartTime) IN (1, 4) THEN 20 ELSE 
 FROM dbo.TimeSlots AS s
 CROSS JOIN (VALUES (@Sup1), (@Sup2)) AS u (Id);
 
+-- 8. Sample clients with preventive rounds: 10 per supervisor, with varied risk and property type, 3 rounds per week
+--    (Pack 3 or Pack Completo). Names and coordinates are invented, near each sector. Existing codes are not touched.
+INSERT INTO dbo.Clients (Code, ZoneId, PropertyTypeId, Name, Address, Latitude, Longitude, RiskLevel, ContractedRoundsPerWeek)
+SELECT v.Code, z.Id, p.Id, v.Name, v.Address, v.Latitude, v.Longitude, v.RiskLevel, 3
+FROM (VALUES
+    (N'CLI-001', N'San Antonio 1', N'Vivienda', N'Residencia Andrade', N'Calle A y Av. Principal', -0.008500, -78.445800, 5),
+    (N'CLI-002', N'San Antonio 1', N'Local comercial', N'Ferretería El Mirador', N'Av. Principal N2-10', -0.010200, -78.444100, 4),
+    (N'CLI-003', N'San Antonio 1', N'Bodega o industria', N'Bodega Mitad del Mundo', N'Vía a Calacalí km 1', -0.006800, -78.448900, 3),
+    (N'CLI-004', N'La Pampa', N'Vivienda', N'Residencia Paredes', N'Pasaje 3 y Calle B', -0.015000, -78.440200, 2),
+    (N'CLI-005', N'La Pampa', N'Local comercial', N'Minimarket La Pampa', N'Calle B y Calle C', -0.016300, -78.438500, 3),
+    (N'CLI-006', N'La Pampa', N'Oficina', N'Oficinas Norte', N'Calle C N1-20', -0.017100, -78.441000, 1),
+    (N'CLI-007', N'Quito', N'Vivienda', N'Residencia Cevallos', N'Carcelén, calle D', -0.095200, -78.470500, 4),
+    (N'CLI-008', N'Quito', N'Local comercial', N'Farmacia Carcelén', N'Av. Diego de Vásquez', -0.093800, -78.469000, 5),
+    (N'CLI-009', N'Quito', N'Bodega o industria', N'Distribuidora Andina', N'Carcelén Industrial', -0.097500, -78.472100, 2),
+    (N'CLI-010', N'Quito', N'Oficina', N'Consultorio Médico', N'Carcelén, calle E', -0.096000, -78.473300, 3),
+    (N'CLI-011', N'San Antonio 2', N'Vivienda', N'Residencia Toapanta', N'Calle F y Calle G', -0.004500, -78.452000, 3),
+    (N'CLI-012', N'San Antonio 2', N'Local comercial', N'Panadería San Antonio', N'Calle G N3-05', -0.005200, -78.450700, 2),
+    (N'CLI-013', N'San Antonio 2', N'Bodega o industria', N'Taller Industrial Pichincha', N'Calle H, lote 4', -0.003100, -78.453600, 5),
+    (N'CLI-014', N'Pomasqui', N'Vivienda', N'Residencia Guerrero', N'Av. Manuel Córdova Galarza', -0.052500, -78.456200, 4),
+    (N'CLI-015', N'Pomasqui', N'Local comercial', N'Bazar Pomasqui', N'Parque central de Pomasqui', -0.054000, -78.454800, 1),
+    (N'CLI-016', N'Pomasqui', N'Oficina', N'Estudio Contable', N'Calle I y Calle J', -0.051200, -78.457500, 2),
+    (N'CLI-017', N'Calderón e Ibarra', N'Vivienda', N'Residencia Morales', N'Calderón, calle K', -0.099000, -78.422500, 5),
+    (N'CLI-018', N'Calderón e Ibarra', N'Local comercial', N'Gasolinera Calderón', N'Av. Panamericana Norte', -0.100300, -78.421000, 4),
+    (N'CLI-019', N'Calderón e Ibarra', N'Bodega o industria', N'Bodega Ibarra', N'Ibarra, zona industrial', 0.351200, -78.122500, 3),
+    (N'CLI-020', N'Calderón e Ibarra', N'Oficina', N'Oficina Ibarra', N'Ibarra, centro', 0.349800, -78.124000, 1)
+) AS v (Code, ZoneName, PropertyTypeName, Name, Address, Latitude, Longitude, RiskLevel)
+JOIN dbo.Zones AS z ON z.Name = v.ZoneName
+JOIN dbo.PropertyTypes AS p ON p.Name = v.PropertyTypeName
+WHERE NOT EXISTS (SELECT 1 FROM dbo.Clients AS c WHERE c.Code = v.Code);
+
 COMMIT TRANSACTION;
 
 SELECT
@@ -106,4 +137,5 @@ SELECT
     (SELECT COUNT(*) FROM dbo.VulnerabilityProfiles) AS VulnerabilityProfiles,
     (SELECT COUNT(*) FROM dbo.Zones) AS Zones,
     (SELECT COUNT(*) FROM dbo.SupervisorShiftPatterns) AS ShiftPatterns,
-    (SELECT COUNT(*) FROM dbo.SupervisorTimeSlots) AS SupervisorTimeSlots;
+    (SELECT COUNT(*) FROM dbo.SupervisorTimeSlots) AS SupervisorTimeSlots,
+    (SELECT COUNT(*) FROM dbo.Clients WHERE Code LIKE N'CLI-%') AS SampleClients;
