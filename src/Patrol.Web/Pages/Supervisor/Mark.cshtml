@@ -1,0 +1,61 @@
+@page "{id:int}"
+@model Patrol.Web.Pages.Supervisor.MarkModel
+@{
+    ViewData["Title"] = "Marcar ronda";
+    var round = Model.Round;
+}
+
+<div class="col-12 col-md-8 col-lg-6 mx-auto">
+    <h1 class="h4 mb-3">Marcar ronda</h1>
+
+    <div class="card mb-3">
+        <div class="card-body p-2">
+            <div><strong>@round.ClientCode</strong> @round.ClientName</div>
+            <div class="small text-muted">Horario: @round.StartsAt.ToString("dddd d", System.Globalization.CultureInfo.GetCultureInfo("es-EC")) · @round.SlotName · @round.Address</div>
+            @if (Model.IsLate)
+            {
+                <div class="small text-warning-emphasis mt-1">El horario ya terminó: la ronda se registrará con retraso.</div>
+            }
+        </div>
+    </div>
+
+    <div id="location-status" class="alert alert-secondary py-2" role="status">Obteniendo la ubicación…</div>
+    <p class="small text-muted">Si el navegador no entrega la ubicación, la ronda se guarda igual indicando «ubicación no disponible».</p>
+
+    <form method="post" id="mark-form">
+        <input type="hidden" name="Input.LocationAvailable" id="loc-available" value="false" />
+        <input type="hidden" name="Input.Latitude" id="loc-lat" />
+        <input type="hidden" name="Input.Longitude" id="loc-lon" />
+        <input type="hidden" name="Input.Accuracy" id="loc-acc" />
+        <input type="hidden" name="Input.CapturedAtMs" id="loc-time" />
+        <button type="submit" class="btn btn-primary w-100 btn-touch mb-2" id="confirm">Confirmar</button>
+        <a asp-page="Rounds" class="btn btn-outline-secondary w-100">Cancelar</a>
+    </form>
+</div>
+
+@section Scripts {
+    <script>
+        // The browser gives the location only over HTTPS or on localhost. The page waits up to 10 seconds; after that,
+        // or if the supervisor denies it, the round can still be marked without location.
+        const status = document.getElementById('location-status');
+        const show = (text, css) => { status.textContent = text; status.className = 'alert py-2 ' + css; };
+        if ('geolocation' in navigator) {
+            navigator.geolocation.getCurrentPosition(position => {
+                document.getElementById('loc-available').value = 'true';
+                document.getElementById('loc-lat').value = position.coords.latitude.toFixed(6);
+                document.getElementById('loc-lon').value = position.coords.longitude.toFixed(6);
+                document.getElementById('loc-acc').value = position.coords.accuracy.toFixed(1);
+                document.getElementById('loc-time').value = String(Math.round(position.timestamp));
+                show(`Ubicación obtenida (precisión ${Math.round(position.coords.accuracy)} m).`, 'alert-info');
+            }, () => show('Ubicación no disponible: la ronda se guardará sin ubicación.', 'alert-warning'),
+               { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+        } else {
+            show('Este navegador no entrega la ubicación: la ronda se guardará sin ubicación.', 'alert-warning');
+        }
+        document.getElementById('mark-form').addEventListener('submit', () => {
+            const button = document.getElementById('confirm');
+            button.disabled = true;
+            button.textContent = 'Guardando…';
+        });
+    </script>
+}

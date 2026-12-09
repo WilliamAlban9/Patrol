@@ -1,0 +1,45 @@
+@model Patrol.Core.Rounds.SupervisorRound
+@{
+    var now = (DateTime)ViewData["Now"]!;
+    var pending = ViewData["Pending"] is true;
+    var culture = System.Globalization.CultureInfo.GetCultureInfo("es-EC");
+    // Day and hour of the slot: slots after midnight belong to the shift but fall on the next calendar day.
+    var day = Model.StartsAt.ToString("dddd d", culture);
+    var startsToday = Model.StartsAt.Date == now.Date;
+    string Delay(int minutes) => minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes / 60} h {minutes % 60} min";
+    var riskClass = Model.RiskLevel switch { 5 => "text-bg-danger", 4 => "text-bg-warning", 3 => "text-bg-info", _ => "text-bg-light border" };
+}
+<div class="card mb-2 @(pending ? "border-warning" : "")">
+    <div class="card-body p-2">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+            <div><strong>@Model.ClientCode</strong> @Model.ClientName</div>
+            <span class="badge @riskClass">Riesgo @Model.RiskLevel</span>
+        </div>
+        <div class="small text-muted">
+            @day · @Model.SlotName · @Model.Address
+        </div>
+        @if (Model.IsMarked)
+        {
+            var at = DateTime.SpecifyKind(Model.MarkedAtUtc!.Value, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm");
+            var place = Model.LocationAvailable == true ? "ubicación registrada" : "sin ubicación";
+            if (Model.DelayMinutes > 0)
+            {
+                <div class="small text-warning-emphasis mt-1">Realizada con retraso a las @at (@Delay(Model.DelayMinutes!.Value)) · @place</div>
+            }
+            else
+            {
+                <div class="small text-success mt-1">Realizada a las @at · @place</div>
+            }
+        }
+        else if (now < Model.StartsAt)
+        {
+            <button type="button" class="btn btn-outline-secondary btn-sm w-100 mt-2" disabled>Disponible desde @(startsToday ? "" : $"el {day} ")las @Model.StartsAt.ToString("HH:mm")</button>
+        }
+        else
+        {
+            <a asp-page="Mark" asp-route-id="@Model.RoundId" class="btn @(pending || now > Model.EndsAt ? "btn-outline-warning" : "btn-primary") btn-sm w-100 mt-2 btn-touch">
+                @(pending || now > Model.EndsAt ? "Marcar (con retraso)" : "Marcar como realizada")
+            </a>
+        }
+    </div>
+</div>

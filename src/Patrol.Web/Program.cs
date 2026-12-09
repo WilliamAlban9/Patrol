@@ -2,11 +2,13 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Patrol.Core;
 using Patrol.Core.Clients;
 using Patrol.Core.Configuration;
+using Patrol.Core.Rounds;
 using Patrol.Core.Schedules;
 using Patrol.Core.Users;
 using Patrol.Data;
 using Patrol.Data.Clients;
 using Patrol.Data.Configuration;
+using Patrol.Data.Rounds;
 using Patrol.Data.Schedules;
 using Patrol.Data.Users;
 using Patrol.Web.Infrastructure;
@@ -28,6 +30,8 @@ builder.Services.AddScoped<IClientRepository, ClientRepository>();
 builder.Services.AddScoped<ClientService>();
 builder.Services.AddScoped<IScheduleRepository, ScheduleRepository>();
 builder.Services.AddScoped<ScheduleService>();
+builder.Services.AddScoped<IRoundRepository, RoundRepository>();
+builder.Services.AddScoped<RoundService>();
 
 // Cookie authentication: a single web application serves both roles, so no tokens are needed.
 builder.Services
