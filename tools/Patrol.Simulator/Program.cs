@@ -8,6 +8,14 @@ if (args.Contains("timing"))
     return;
 }
 
+// "dotnet run -- scenario" describes the synthetic scenarios of 120 and 80 clients and checks the fixed schedule
+// and the model on a week of 4 and a week of 3 service shifts.
+if (args.Contains("scenario"))
+{
+    ScenarioReport.Run(seed: 1);
+    return;
+}
+
 // Small examples that check the model end to end: 5 clients, 2 shifts of 3 slots each.
 // Housing is more exposed during the day (empty); a shop is more exposed at night (closed).
 var clients = new List<ClientInput>
