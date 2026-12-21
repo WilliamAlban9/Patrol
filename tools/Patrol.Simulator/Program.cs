@@ -16,6 +16,27 @@ if (args.Contains("scenario"))
     return;
 }
 
+// "dotnet run -- experiment --out <folder>" runs the operational experiment (52 weeks × 30 repetitions) for the
+// scenarios of 120 and 80 clients. Optional: --size 120 to run only one scenario, --reps 2 for a quick check.
+if (args.Contains("experiment"))
+{
+    var output = Option("--out") ?? "results";
+    var repetitions = int.Parse(Option("--reps") ?? "30");
+    var sizes = Option("--size") is { } size ? [int.Parse(size)] : new[] { 120, 80 };
+    foreach (var clientCount in sizes)
+    {
+        Experiment.Run(clientCount, repetitions, output);
+    }
+
+    return;
+}
+
+string? Option(string name)
+{
+    var index = Array.IndexOf(args, name);
+    return index >= 0 && index + 1 < args.Length ? args[index + 1] : null;
+}
+
 // Small examples that check the model end to end: 5 clients, 2 shifts of 3 slots each.
 // Housing is more exposed during the day (empty); a shop is more exposed at night (closed).
 var clients = new List<ClientInput>
