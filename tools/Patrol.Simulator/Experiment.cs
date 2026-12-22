@@ -27,6 +27,15 @@ internal sealed class StrategyTally
 
     public int ValidWeeks { get; set; }
 
+    /// <summary>Weeks in which the observer attacked (every week except the first one of each kind of week).</summary>
+    public int AttackedWeeks { get; set; }
+
+    /// <summary>Sum of the weekly losses caused by the observer.</summary>
+    public double LossSum { get; set; }
+
+    /// <summary>Mean weekly loss caused by the observer (the predictability measure, C5).</summary>
+    public double MeanLoss => AttackedWeeks == 0 ? 0 : LossSum / AttackedWeeks;
+
     public void Add(CheckResult check, bool elastic)
     {
         Weeks++;
@@ -44,7 +53,8 @@ internal sealed record RepetitionResult(int Repetition, int Seed, IReadOnlyDicti
 /// <summary>
 /// Operational experiment: for each repetition a new synthetic portfolio is generated with its own seed and simulated
 /// for 52 weeks with the three strategies. The strategies are paired: they use the same portfolio, the same weeks and
-/// the same sampling seeds. Each week the schedule of every strategy is checked against C1 and C2.
+/// the same sampling seeds. Each week the schedule of every strategy is checked against C1 and C2, and an observer
+/// that learns from the previous weeks attacks it (C5).
 /// </summary>
 internal static class Experiment
 {
@@ -82,6 +92,7 @@ internal static class Experiment
         // With the 24 × 24 rotation there are only two kinds of week (service shifts starting on Monday or on
         // Tuesday), so the program of each kind is solved once per strategy and reused.
         var solved = new Dictionary<(Strategy, string), (SchedulingProblem Problem, CoverageSolution Solution)>();
+        var observers = Enum.GetValues<Strategy>().ToDictionary(s => s, _ => new Observer(scenario));
 
         for (var week = 0; week < WeeksPerYear; week++)
         {
@@ -89,8 +100,9 @@ internal static class Experiment
             var kind = string.Join(',', slots.Select(s => s.ShiftIndex).Distinct());
             var sampleSeed = seed * 1000 + week;
 
-            tallies[Strategy.Fixed].Add(
-                ScheduleChecks.Check(scenario, slots, FixedSchedule.Build(scenario, slots, hourOf)), elastic: false);
+            var fixedSchedule = FixedSchedule.Build(scenario, slots, hourOf);
+            tallies[Strategy.Fixed].Add(ScheduleChecks.Check(scenario, slots, fixedSchedule), elastic: false);
+            observers[Strategy.Fixed].Week(kind, slots, fixedSchedule, tallies[Strategy.Fixed]);
 
             foreach (var strategy in new[] { Strategy.Uniform, Strategy.Model })
             {
@@ -109,6 +121,7 @@ internal static class Experiment
 
                 var schedule = ScheduleSampler.Sample(entry.Problem, entry.Solution, sampleSeed);
                 tallies[strategy].Add(ScheduleChecks.Check(scenario, slots, schedule), elastic: !entry.Solution.IsStrict);
+                observers[strategy].Week(kind, slots, schedule, tallies[strategy]);
             }
         }
 
@@ -135,7 +148,33 @@ internal static class Experiment
         }
 
         Console.WriteLine();
+        Console.WriteLine("C5 · mean weekly loss caused by the observer (one value per repetition)");
+        Console.WriteLine("Strategy   N    Mean      SD        95 % CI");
+        foreach (var strategy in Enum.GetValues<Strategy>())
+        {
+            var d = Statistics.Describe(results.Select(r => r.Tallies[strategy].MeanLoss).ToList());
+            Console.WriteLine($"{strategy,-9}{d.N,3}{d.Mean,9:F4}{d.StandardDeviation,10:F4}   [{d.Lower:F4}, {d.Upper:F4}]");
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("Paired difference (Model − reference)   Mean      SD        95 % CI               d_z");
+        var met = true;
+        foreach (var reference in new[] { Strategy.Fixed, Strategy.Uniform })
+        {
+            var d = PairedDifference(results, reference);
+            met &= d.Upper < 0;
+            Console.WriteLine(
+                $"Model − {reference,-31}{d.Mean,8:F4}{d.StandardDeviation,10:F4}   [{d.Lower:F4}, {d.Upper:F4}]{Statistics.CohenDz(d),9:F2}");
+        }
+
+        Console.WriteLine($"C5 · Model: {(met ? "MET" : "NOT MET")} (upper limit of both intervals below 0)");
+        Console.WriteLine();
     }
+
+    private static Statistics.Summary PairedDifference(IReadOnlyList<RepetitionResult> results, Strategy reference) =>
+        Statistics.Describe(results
+            .Select(r => r.Tallies[Strategy.Model].MeanLoss - r.Tallies[reference].MeanLoss)
+            .ToList());
 
     private static void Write(int clientCount, IReadOnlyList<RepetitionResult> results, string outputDirectory)
     {
@@ -159,5 +198,43 @@ internal static class Experiment
 
         File.WriteAllLines(path, lines);
         Console.WriteLine($"Results written to {Path.GetFullPath(path)}");
+
+        // C5: one row per repetition and strategy, and a summary with the paired comparisons.
+        var lossPath = Path.Combine(outputDirectory, $"c5_{clientCount}_clients.csv");
+        var lossLines = new List<string> { "repetition,seed,strategy,attacked_weeks,mean_weekly_loss" };
+        foreach (var result in results)
+        {
+            foreach (var (strategy, t) in result.Tallies.OrderBy(p => p.Key))
+            {
+                lossLines.Add(string.Join(',', result.Repetition, result.Seed, strategy, t.AttackedWeeks,
+                    t.MeanLoss.ToString("R", CultureInfo.InvariantCulture)));
+            }
+        }
+
+        File.WriteAllLines(lossPath, lossLines);
+
+        var summaryPath = Path.Combine(outputDirectory, $"c5_summary_{clientCount}_clients.csv");
+        var summary = new List<string> { "measure,n,mean,sd,ci95_lower,ci95_upper,d_z" };
+        foreach (var strategy in Enum.GetValues<Strategy>())
+        {
+            var d = Statistics.Describe(results.Select(r => r.Tallies[strategy].MeanLoss).ToList());
+            summary.Add(Row($"loss_{strategy}", d, null));
+        }
+
+        foreach (var reference in new[] { Strategy.Fixed, Strategy.Uniform })
+        {
+            var d = PairedDifference(results, reference);
+            summary.Add(Row($"difference_Model_minus_{reference}", d, Statistics.CohenDz(d)));
+        }
+
+        File.WriteAllLines(summaryPath, summary);
+        Console.WriteLine($"Results written to {Path.GetFullPath(lossPath)}");
+        Console.WriteLine($"Results written to {Path.GetFullPath(summaryPath)}");
+
+        static string Row(string name, Statistics.Summary d, double? dz) => string.Join(',',
+            name, d.N.ToString(CultureInfo.InvariantCulture),
+            F(d.Mean), F(d.StandardDeviation), F(d.Lower), F(d.Upper), dz is null ? "" : F(dz.Value));
+
+        static string F(double value) => value.ToString("F6", CultureInfo.InvariantCulture);
     }
 }
